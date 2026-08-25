@@ -6,6 +6,8 @@ Runnable vertical slice for ETSTCC-13002: published event browsing, fixed-seat a
 
 Prerequisites: .NET SDK 9.0.316 and Node.js 22+. The default API store is an in-memory adapter so the slice runs without services. This is intentionally not production persistence: restart loses bookings and one API instance owns state. The `IBookingStore` boundary is the replacement point for the PostgreSQL/Npgsql adapter described in the architecture docs.
 
+Run the API and web commands in separate terminal sessions.
+
 ```powershell
 dotnet run --project .\src\Api\Api.csproj --urls http://localhost:5000
 Push-Location .\src\Web
