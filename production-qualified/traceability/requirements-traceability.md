@@ -6,6 +6,7 @@
 | FR-004 to FR-005 | Booking service, Cloud SQL transaction and constraints | Hold-expiry and concurrent-booking tests |
 | FR-006 to FR-010 | Payment adapter, booking service, Pub/Sub worker | Payment-provider sandbox and idempotency tests |
 | FR-011 to FR-013 | Event-management API, React staff workflow | Role-based API and UI acceptance tests |
+| FR-014 Reports (ETSTCC-13003) | Booking store aggregation, staff report API, React Reports panel | `BookingTests` report unit tests, API authorization test, browser report acceptance |
 | FR-014 to FR-015 | Identity integration, authorization middleware, audit sink | Authorization, audit completeness, and negative tests |
 | FR-016 to FR-017 | Notification worker, Cloud Run probes | Integration and deployment smoke tests |
 | NFR-001 to NFR-005 | Cloud Run, API Gateway, Cloud SQL, Redis | Load test, SLO dashboard, concurrency evidence |

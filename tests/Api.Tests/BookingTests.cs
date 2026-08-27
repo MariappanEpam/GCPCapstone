@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Etstcc.Application;
 using Etstcc.Domain;
 using Etstcc.Infrastructure;
@@ -63,5 +64,38 @@ public class BookingTests
         service.Hold("evt-midsummer", "one@example.com", ["A4", "A5"], "availability", now);
         var occupancy = store.Occupancy("evt-midsummer", now).ToString()!;
         Assert.Contains("available = 22", occupancy);
+    }
+
+    [Fact]
+    public void Booking_report_groups_by_date_and_department() {
+        var store = new InMemoryBookingStore(); var service = new BookingService(store);
+        var reportNow = DateTimeOffset.UtcNow;
+        service.Hold("evt-midsummer", "one@example.com", ["A10", "A11"], "report-date", reportNow, "Drama");
+
+        var byDate = store.BookingReport(new ReportPeriod(reportNow.AddYears(-1), reportNow.AddYears(1)), "Date");
+        var byDepartment = store.BookingReport(new ReportPeriod(reportNow.AddYears(-1), reportNow.AddYears(1)), "Department");
+
+        Assert.Equal(2, byDate.Single().SeatCount);
+        Assert.Equal("Drama", byDepartment.Single().Group);
+    }
+
+    [Fact]
+    public void Utilization_report_returns_usage_and_occupancy() {
+        var store = new InMemoryBookingStore(); var service = new BookingService(store);
+        var reportNow = DateTimeOffset.UtcNow;
+        service.Hold("evt-midsummer", "one@example.com", ["A12"], "report-utilization", reportNow);
+
+        var row = store.UtilizationReport(new ReportPeriod(reportNow.AddYears(-1), reportNow.AddYears(1))).Single();
+
+        Assert.Equal(1, row.Usage);
+        Assert.Equal(24, row.Capacity);
+        Assert.Equal(4.17m, row.OccupancyPercent);
+    }
+
+    [Fact]
+    public void Invalid_booking_report_group_is_rejected() {
+        var store = new InMemoryBookingStore();
+        var error = Assert.Throws<DomainException>(() => store.BookingReport(new ReportPeriod(now.AddDays(-1), now.AddDays(1)), "Status"));
+        Assert.Equal("invalid_report_group", error.Code);
     }
 }

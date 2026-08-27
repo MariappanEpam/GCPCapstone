@@ -8,19 +8,22 @@ public interface IBookingStore
     Event? GetEvent(string eventId);
     Booking? GetBooking(string reference);
     Booking? GetByIdempotency(string key);
-    Booking CreateHold(string eventId, string customerEmail, IReadOnlyList<string> seatIds, string idempotencyKey, DateTimeOffset now, TimeSpan holdDuration);
+    Booking CreateHold(string eventId, string customerEmail, IReadOnlyList<string> seatIds, string idempotencyKey, DateTimeOffset now, TimeSpan holdDuration, string? department = null);
     bool Confirm(string reference, DateTimeOffset now);
     object Occupancy(string eventId, DateTimeOffset now);
+    IReadOnlyList<BookingReportRow> BookingReport(ReportPeriod period, string groupBy);
+    IReadOnlyList<UtilizationReportRow> UtilizationReport(ReportPeriod period);
+    IReadOnlyList<CancellationReportRow> CancellationReport(ReportPeriod period);
 }
 
 public sealed class BookingService(IBookingStore store)
 {
-    public Booking Hold(string eventId, string email, IReadOnlyList<string>? seats, string idempotencyKey, DateTimeOffset now)
+    public Booking Hold(string eventId, string email, IReadOnlyList<string>? seats, string idempotencyKey, DateTimeOffset now, string? department = null)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey)) throw new DomainException("idempotency_key_required", "Idempotency-Key is required.", 400);
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@')) throw new DomainException("invalid_email", "A valid customer email is required.", 400);
         if (seats is null || seats.Count == 0 || seats.Distinct().Count() != seats.Count) throw new DomainException("invalid_seats", "At least one unique seat is required.", 400);
-        return store.CreateHold(eventId, email, seats, idempotencyKey, now, TimeSpan.FromMinutes(10));
+        return store.CreateHold(eventId, email, seats, idempotencyKey, now, TimeSpan.FromMinutes(10), department);
     }
 
     public Booking Confirm(string reference, DateTimeOffset now)

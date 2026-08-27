@@ -20,6 +20,8 @@ Open `http://localhost:5173`. The API exposes OpenAPI JSON at `/openapi/v1.json`
 
 To exercise the API, create a hold with `Idempotency-Key`, then confirm it. Confirmation is not payment: the payment provider adapter and verified webhook are intentionally deferred, so this MVP must not be treated as production-qualified.
 
+Staff report endpoints are available in Development with `X-Role: theatre-manager`: `/api/staff/reports/bookings?groupBy=Date|Auditorium|Department`, `/api/staff/reports/utilization`, and `/api/staff/reports/cancellations`. Optional `from` and `to` ISO-8601 query parameters define the reporting period. The web app displays these reports in the staff panel.
+
 ## Verification
 
 ```powershell

@@ -22,8 +22,14 @@ public sealed class Booking
     public required string Reference { get; init; }
     public required string EventId { get; init; }
     public required string CustomerEmail { get; init; }
+    public string Department { get; init; } = "Unassigned";
     public required IReadOnlyList<string> SeatIds { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? HoldExpiresAt { get; set; }
     public BookingStatus Status { get; set; }
 }
+
+public sealed record ReportPeriod(DateTimeOffset From, DateTimeOffset To);
+public sealed record BookingReportRow(string Group, int BookingCount, int SeatCount);
+public sealed record UtilizationReportRow(string Month, int Usage, int Capacity, decimal OccupancyPercent);
+public sealed record CancellationReportRow(string Month, int Cancellations);

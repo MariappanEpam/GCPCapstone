@@ -1,4 +1,5 @@
 using Etstcc.Application;
+using Etstcc.Domain;
 using Etstcc.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics;
 
@@ -34,19 +35,40 @@ app.MapGet("/api/events/{eventId}/availability", (string eventId, IBookingStore 
 app.MapPost("/api/bookings/holds", (HoldRequest request, HttpRequest http, BookingService service) =>
 {
     var key = http.Headers["Idempotency-Key"].ToString();
-    var booking = service.Hold(request.EventId, request.CustomerEmail, request.SeatIds, key, DateTimeOffset.UtcNow);
+    var booking = service.Hold(request.EventId, request.CustomerEmail, request.SeatIds, key, DateTimeOffset.UtcNow, request.Department);
     return Results.Created($"/api/bookings/{booking.Reference}", booking);
 });
 app.MapPost("/api/bookings/{reference}/confirm", (string reference, BookingService service) => Results.Ok(service.Confirm(reference, DateTimeOffset.UtcNow)));
 app.MapGet("/api/bookings/{reference}", (string reference, IBookingStore store) => store.GetBooking(reference) is { } booking ? Results.Ok(booking) : Results.NotFound());
 app.MapGet("/api/staff/events/{eventId}/occupancy", (string eventId, HttpRequest request, IBookingStore store) =>
 {
-    if (!app.Environment.IsDevelopment() || !string.Equals(request.Headers["X-Role"].ToString(), "theatre-manager", StringComparison.OrdinalIgnoreCase)) return Results.Problem(statusCode: 403, title: "forbidden", detail: "The theatre-manager role is required.");
+    if (!IsStaff(request, app)) return Results.Problem(statusCode: 403, title: "forbidden", detail: "The theatre-manager role is required.");
     return Results.Ok(store.Occupancy(eventId, DateTimeOffset.UtcNow));
+});
+app.MapGet("/api/staff/reports/bookings", (HttpRequest request, IBookingStore store, DateTimeOffset? from, DateTimeOffset? to, string? groupBy) =>
+{
+    if (!IsStaff(request, app)) return Results.Problem(statusCode: 403, title: "forbidden", detail: "The theatre-manager role is required.");
+    var period = ParsePeriod(from, to);
+    var grouping = groupBy ?? "Date";
+    return Results.Ok(new { from = period.From, to = period.To, groupBy = grouping, rows = store.BookingReport(period, grouping) });
+});
+app.MapGet("/api/staff/reports/utilization", (HttpRequest request, IBookingStore store, DateTimeOffset? from, DateTimeOffset? to) =>
+{
+    if (!IsStaff(request, app)) return Results.Problem(statusCode: 403, title: "forbidden", detail: "The theatre-manager role is required.");
+    var period = ParsePeriod(from, to);
+    return Results.Ok(new { from = period.From, to = period.To, rows = store.UtilizationReport(period) });
+});
+app.MapGet("/api/staff/reports/cancellations", (HttpRequest request, IBookingStore store, DateTimeOffset? from, DateTimeOffset? to) =>
+{
+    if (!IsStaff(request, app)) return Results.Problem(statusCode: 403, title: "forbidden", detail: "The theatre-manager role is required.");
+    var period = ParsePeriod(from, to);
+    return Results.Ok(new { from = period.From, to = period.To, rows = store.CancellationReport(period) });
 });
 app.Run();
 
+static bool IsStaff(HttpRequest request, WebApplication app) => app.Environment.IsDevelopment() && string.Equals(request.Headers["X-Role"].ToString(), "theatre-manager", StringComparison.OrdinalIgnoreCase);
+static ReportPeriod ParsePeriod(DateTimeOffset? from, DateTimeOffset? to) => new(from ?? DateTimeOffset.UtcNow.AddYears(-1), to ?? DateTimeOffset.UtcNow.AddDays(1));
 static object ToEventSummary(Etstcc.Domain.Event item) => new { item.Id, item.Title, item.StartsAt, item.DurationMinutes, item.Price, item.Venue };
 static object ToEventDetails(Etstcc.Domain.Event item) => new { item.Id, item.Title, item.StartsAt, item.DurationMinutes, item.Price, item.Venue, capacity = item.Seats.Count };
-public sealed record HoldRequest(string EventId, string CustomerEmail, IReadOnlyList<string> SeatIds);
+public sealed record HoldRequest(string EventId, string CustomerEmail, IReadOnlyList<string> SeatIds, string? Department);
 public partial class Program { }

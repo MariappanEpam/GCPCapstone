@@ -29,6 +29,7 @@ flowchart LR
 ## Responsibilities
 
 - React: event discovery, seat selection, checkout state, booking history, and staff management screens.
+- Reporting: the booking store provides read-only aggregations for date, auditorium, department, monthly utilization, and cancellation trends; the staff API exposes them behind the theatre-manager boundary and React renders the tabular results.
 - API Gateway: public API entry point, routing, quotas, and centralized API policy.
 - ASP.NET Core API on Cloud Run: authorization, event management, booking workflow, payment orchestration, and validation.
 - Cloud SQL for PostgreSQL: authoritative event, venue, seat, booking, payment-attempt, and audit-reference data.

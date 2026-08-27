@@ -21,7 +21,7 @@ public sealed class InMemoryBookingStore : IBookingStore
     public Booking? GetBooking(string reference) => bookings.TryGetValue(reference, out var booking) ? booking : null;
     public Booking? GetByIdempotency(string key) => idempotency.TryGetValue(key, out var reference) ? GetBooking(reference) : null;
 
-    public Booking CreateHold(string eventId, string email, IReadOnlyList<string> seatIds, string key, DateTimeOffset now, TimeSpan duration)
+    public Booking CreateHold(string eventId, string email, IReadOnlyList<string> seatIds, string key, DateTimeOffset now, TimeSpan duration, string? department = null)
     {
         lock (sync)
         {
@@ -38,7 +38,7 @@ public sealed class InMemoryBookingStore : IBookingStore
             ExpireHolds(now);
             var occupied = bookings.Values.Any(booking => booking.EventId == eventId && booking.Status is BookingStatus.Held or BookingStatus.Confirmed && booking.SeatIds.Intersect(seatIds).Any());
             if (occupied) throw new DomainException("seats_unavailable", "One or more selected seats are unavailable.", 409);
-            var booking = new Booking { Reference = $"PB-{Guid.NewGuid():N}"[..15].ToUpperInvariant(), EventId = eventId, CustomerEmail = email, SeatIds = seatIds, CreatedAt = now, HoldExpiresAt = now.Add(duration), Status = BookingStatus.Held };
+            var booking = new Booking { Reference = $"PB-{Guid.NewGuid():N}"[..15].ToUpperInvariant(), EventId = eventId, CustomerEmail = email, Department = string.IsNullOrWhiteSpace(department) ? "Unassigned" : department.Trim(), SeatIds = seatIds, CreatedAt = now, HoldExpiresAt = now.Add(duration), Status = BookingStatus.Held };
             bookings[booking.Reference] = booking;
             idempotency[key] = booking.Reference;
             return booking;
@@ -66,6 +66,45 @@ public sealed class InMemoryBookingStore : IBookingStore
             if (scheduledEvent is null) throw new DomainException("event_not_found", "Event was not found.", 404);
             var claimed = bookings.Values.Where(item => item.EventId == eventId && item.Status is BookingStatus.Held or BookingStatus.Confirmed).SelectMany(item => item.SeatIds).ToHashSet();
             return new { eventId, capacity = scheduledEvent.Seats.Count, claimed = claimed.Count, available = scheduledEvent.Seats.Count - claimed.Count, seats = scheduledEvent.Seats.Select(seat => new { seat.Id, seat.Label, available = !claimed.Contains(seat.Id) }) };
+        }
+    }
+
+    public IReadOnlyList<BookingReportRow> BookingReport(ReportPeriod period, string groupBy)
+    {
+        lock (sync)
+        {
+            if (!new[] { "date", "auditorium", "department" }.Contains(groupBy, StringComparer.OrdinalIgnoreCase)) throw new DomainException("invalid_report_group", "groupBy must be Date, Auditorium, or Department.", 400);
+            ExpireHolds(DateTimeOffset.UtcNow);
+            var selected = bookings.Values.Where(item => item.CreatedAt >= period.From && item.CreatedAt < period.To && item.Status != BookingStatus.Expired);
+            return selected.GroupBy(item => groupBy.ToLowerInvariant() switch
+            {
+                "date" => item.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd"),
+                "auditorium" => events.SingleOrDefault(scheduledEvent => scheduledEvent.Id == item.EventId)?.Venue ?? "Unknown",
+                "department" => item.Department,
+                _ => throw new InvalidOperationException()
+            }).OrderBy(group => group.Key).Select(group => new BookingReportRow(group.Key, group.Count(), group.Sum(item => item.SeatIds.Count))).ToList();
+        }
+    }
+
+    public IReadOnlyList<UtilizationReportRow> UtilizationReport(ReportPeriod period)
+    {
+        lock (sync)
+        {
+            ExpireHolds(DateTimeOffset.UtcNow);
+            return events.Where(item => item.Published && item.StartsAt >= period.From && item.StartsAt < period.To)
+                .GroupBy(item => item.StartsAt.ToString("yyyy-MM"))
+                .OrderBy(group => group.Key)
+                .Select(group => { var capacity = group.Sum(item => item.Seats.Count); var usage = bookings.Values.Where(booking => booking.Status is BookingStatus.Held or BookingStatus.Confirmed && group.Any(item => item.Id == booking.EventId)).Sum(item => item.SeatIds.Count); return new UtilizationReportRow(group.Key, usage, capacity, capacity == 0 ? 0 : Math.Round((decimal)usage / capacity * 100, 2)); })
+                .ToList();
+        }
+    }
+
+    public IReadOnlyList<CancellationReportRow> CancellationReport(ReportPeriod period)
+    {
+        lock (sync)
+        {
+            return bookings.Values.Where(item => item.Status == BookingStatus.Cancelled && item.CreatedAt >= period.From && item.CreatedAt < period.To)
+                .GroupBy(item => item.CreatedAt.ToString("yyyy-MM")).OrderBy(group => group.Key).Select(group => new CancellationReportRow(group.Key, group.Count())).ToList();
         }
     }
 
